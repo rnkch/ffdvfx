@@ -49,14 +49,14 @@ echo "----------------------------------------------------"
 
 echo "Step 1: Creating 16:9 anamorphic DV intermediate (1440x1080 @ 25 fps)..."
 ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
-  -vf "scale=1440:1080:flags=lanczos,noise=c0s=12:c1s=6:c2s=6:allf=t+p,setparams=chroma_location=topleft" \
+  -vf "scale=1440:1080:flags=lanczos,noise=c0s=4:c1s=2:c2s=2:allf=t,gblur=sigma=0.65,setparams=chroma_location=topleft" \
   -c:v dvvideo -pix_fmt yuv422p -r 25 -an \
   "$TEMP_DV"
 
 echo "Step 2: Rendering YouTube 4K + UHD-BD + 1080p-BD + Mobile/Telegram..."
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -vn -i "$INPUT" \
   -filter_complex "\
-    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,format=gbrp,split=2[base][g1]; \
+    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,format=gbrp,noise=c0s=4:c1s=1:c2s=1:allf=t,split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
     [g1a]lutrgb=r='pow(max(0,val-179)/76,4.2)*255':g='pow(max(0,val-194)/61,4.8)*90':b=0,gblur=sigma=3.0[halo_core]; \
     [g1b]lutrgb=r='pow(max(0,val-189)/66,4.8)*255':g='pow(max(0,val-204)/51,5.5)*40':b=0,gblur=sigma=16[halo_tail]; \
@@ -82,7 +82,7 @@ ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -vn -i "$INPUT" \
   \
   `# --- Output 3: Standard 1080p Blu-ray (.m2ts, 1080i50 PsF compliant) ---` \
   -map "[v_1080p_bd]" -map 1:a? \
-  -c:v libx264 -profile:v high -level:v 4.1 -preset fast -pix_fmt yuv420p \
+  -c:v libx264 -profile:v high -level:v 4.1 -preset slow -tune grain -pix_fmt yuv420p \
   -b:v 35M -maxrate 38M -bufsize 30M -r 25 \
   -x264-params "bluray-compat=1:fake-interlaced=1:keyint=25:min-keyint=1:open-gop=1:slices=4:colorprim=bt709:transfer=bt709:colormatrix=bt709" \
   -c:a pcm_bluray -ar 48000 -ac 2 \
@@ -90,14 +90,14 @@ ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -vn -i "$INPUT" \
   \
   `# --- Output 4: Smartphone / Telegram / Cloud Drive (.mp4) ---` \
   -map "[v_phone]" -map 1:a? \
-  -c:v libx264 -profile:v high -level:v 4.1 -preset medium -crf 20 -pix_fmt yuv420p \
+  -c:v libx264 -profile:v high -level:v 4.1 -preset slow -tune grain -crf 20 -pix_fmt yuv420p \
   -maxrate 12M -bufsize 24M -r 25 -g 50 \
   -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
   -c:a aac -b:a 192k -ar 48000 -ac 2 \
   -movflags +faststart \
   "$OUT_PHONE"
 
-rm -f "$TEMP_DV"
+#rm -f "$TEMP_DV"
 echo "----------------------------------------------------"
 echo "Done on $HW_MODE!"
 echo " -> YouTube 4K:     $OUT_YT"
