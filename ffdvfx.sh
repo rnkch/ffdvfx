@@ -23,23 +23,29 @@ if [ "$OS" = "Darwin" ]; then
   HW_MODE="Apple Silicon 8-bit (VideoToolbox)"
   HEVC_YT="-c:v hevc_videotoolbox -profile:v main -pix_fmt nv12 -b:v 55M -maxrate 80M -bufsize 80M -r 25 -g 50 -tag:v hvc1"
   HEVC_BD="-c:v hevc_videotoolbox -profile:v main -pix_fmt nv12 -b:v 50M -maxrate 65M -bufsize 65M -r 25 -g 25 -bf 0 -tag:v hvc1"
+  HEVC_MOBILE="-c:v hevc_videotoolbox -profile:v main -pix_fmt nv12 -b:v 10M -maxrate 16M -bufsize 20M -r 25 -g 50 -tag:v hvc1"
   V_YT_FILTER="format=nv12"
   V_UHD_FILTER="format=nv12"
+  V_MOBILE_FILTER="format=nv12"
 
 elif [ "$OS" = "Linux" ] && [ -e "/dev/dri/renderD128" ]; then
   HW_MODE="Linux GPU 8-bit VA-API (AMD / Intel)"
   VAAPI_INIT="-vaapi_device /dev/dri/renderD128"
   HEVC_YT="-c:v hevc_vaapi -profile:v main -b:v 55M -maxrate 80M -bufsize 80M -r 25 -g 50 -tag:v hvc1"
   HEVC_BD="-c:v hevc_vaapi -profile:v main -b:v 50M -maxrate 65M -bufsize 65M -r 25 -g 25 -bf 0 -tag:v hvc1"
+  HEVC_MOBILE="-c:v hevc_vaapi -profile:v main -b:v 10M -maxrate 16M -bufsize 20M -r 25 -g 50 -tag:v hvc1"
   V_YT_FILTER="format=nv12,hwupload"
   V_UHD_FILTER="format=nv12,hwupload"
+  V_MOBILE_FILTER="format=nv12,hwupload"
 
 else
   HW_MODE="CPU 8-bit Fallback (libx265)"
-  HEVC_YT="-c:v libx265 -profile:v main -pix_fmt yuv420p -preset fast -b:v 55M -maxrate 80M -bufsize 80M -r 25 -g 50 -tag:v hvc1"
-  HEVC_BD="-c:v libx265 -profile:v main -pix_fmt yuv420p -preset fast -b:v 50M -maxrate 65M -bufsize 65M -r 25 -g 25 -x265-params uhd-bd=1:level-idc=5.1:high-tier=1:keyint=25:min-keyint=1:open-gop=1"
+  HEVC_YT="-c:v libx265 -profile:v main -pix_fmt yuv420p -preset fast -b:v 55M -maxrate 80M -bufsize 80M -r 25 -g 50 -x265-params aq-mode=3 -tag:v hvc1"
+  HEVC_BD="-c:v libx265 -profile:v main -pix_fmt yuv420p -preset fast -b:v 50M -maxrate 65M -bufsize 65M -r 25 -g 25 -x265-params uhd-bd=1:level-idc=5.1:high-tier=1:keyint=25:min-keyint=1:open-gop=1:aq-mode=3"
+  HEVC_MOBILE="-c:v libx265 -profile:v main -pix_fmt yuv420p -preset slow -crf 21 -maxrate 12M -bufsize 24M -r 25 -g 50 -x265-params aq-mode=3 -tag:v hvc1"
   V_YT_FILTER="format=yuv420p"
   V_UHD_FILTER="format=yuv420p"
+  V_MOBILE_FILTER="format=yuv420p"
 fi
 
 echo "----------------------------------------------------"
@@ -47,32 +53,30 @@ echo "Platform:       $HW_MODE"
 echo "Input:          $INPUT"
 echo "----------------------------------------------------"
 
-echo "Step 1: Creating 16:9 anamorphic DV intermediate (1440x1080 @ 25 fps)..."
+echo "Step 1: Creating 25fps anamorphic DV intermediate (1440x1080)..."
 ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
-  -vf "fps=25,scale=1440:1080:flags=lanczos:out_color_matrix=bt709,\
-noise=c0s=3:c1s=2:c2s=2:c0f=t+a+p:c1f=t+a:c2f=t+a,\
-gblur=sigma=0.65,\
-setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:chroma_location=topleft" \
+  -vf "fps=25,scale=1440:1080:flags=lanczos:out_color_matrix=bt709,noise=c0s=3:c1s=1:c2s=1:allf=t,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:chroma_location=topleft" \
   -c:v dvvideo -pix_fmt yuv422p -r 25 -an \
   "$TEMP_DV"
 
-echo "Step 2: Blending 45% DV texture over native 1920x1080 + Halation + Mastering..."
+echo "Step 2: Blending 45% DV texture + Restrained Cooke Halos + Mastering..."
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
     [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[dv_up]; \
     [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[orig_hd]; \
     [orig_hd][dv_up]blend=all_mode=normal:all_opacity=0.45,format=gbrp,split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
-    [g1a]lutrgb=r='pow(max(0,val-179)/76,4.2)*255':g='pow(max(0,val-194)/61,4.8)*90':b=0,gblur=sigma=4.5:sigmaV=2.2[halo_core]; \
-    [g1b]lutrgb=r='pow(max(0,val-189)/66,4.8)*255':g='pow(max(0,val-204)/51,5.5)*40':b=0,gblur=sigma=22:sigmaV=11[halo_tail]; \
-    [base][halo_core]blend=all_mode=screen:all_opacity=1.0[step1]; \
-    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.38,setsar=1/1,split=2[hd_split][to_4k]; \
-    [hd_split]split=2[v_1080p_bd][v_phone]; \
+    [g1a]lutrgb=r='pow(max(0,val-198)/57,3.8)*165':g='pow(max(0,val-206)/49,4.2)*65':b=0,gblur=sigma=3.2:sigmaV=1.6[halo_core]; \
+    [g1b]lutrgb=r='pow(max(0,val-208)/47,4.2)*150':g='pow(max(0,val-216)/39,4.8)*35':b=0,gblur=sigma=14:sigmaV=7[halo_tail]; \
+    [base][halo_core]blend=all_mode=screen:all_opacity=0.65[step1]; \
+    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.22,setsar=1/1,split=2[hd_split][to_4k]; \
+    [hd_split]split=2[v_1080p_bd][phone_raw]; \
+    [phone_raw]${V_MOBILE_FILTER}[v_phone]; \
     [to_4k]scale=3840:2160:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[yt_raw][uhd_raw]; \
     [yt_raw]${V_YT_FILTER}[v_yt]; \
     [uhd_raw]${V_UHD_FILTER}[v_uhd]" \
   \
-  `# --- Output 1: YouTube 4K (.mp4) ---` \
+  `# --- Output 1: YouTube 4K (.mp4, H.265) ---` \
   -map "[v_yt]" -map 1:a? \
   $HEVC_YT -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
   -c:a aac -b:a 320k -ar 48000 -ac 2 \
@@ -93,11 +97,9 @@ ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -c:a pcm_bluray -ar 48000 -ac 2 \
   "$OUT_HD_BD" \
   \
-  `# --- Output 4: Smartphone / Telegram / Cloud Drive (.mp4) ---` \
+  `# --- Output 4: Smartphone / Telegram / Cloud Drive (.mp4, H.265) ---` \
   -map "[v_phone]" -map 1:a? \
-  -c:v libx264 -profile:v high -level:v 4.1 -preset slow -tune grain -crf 20 -pix_fmt yuv420p \
-  -maxrate 12M -bufsize 24M -r 25 -g 50 \
-  -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
+  $HEVC_MOBILE -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
   -c:a aac -b:a 192k -ar 48000 -ac 2 \
   -movflags +faststart \
   "$OUT_PHONE"
@@ -109,4 +111,3 @@ echo " -> YouTube 4K:     $OUT_YT"
 echo " -> 4K UHD-BD:      $OUT_UHD_BD"
 echo " -> 1080p Blu-ray:  $OUT_HD_BD"
 echo " -> Smartphone/TG:  $OUT_PHONE"
-
