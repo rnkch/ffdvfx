@@ -49,7 +49,7 @@ echo "----------------------------------------------------"
 
 echo "Step 1: Creating 16:9 anamorphic DV intermediate (1440x1080 @ 25 fps)..."
 ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
-  -vf "scale=1440:1080:flags=lanczos:out_color_matrix=bt709,\
+  -vf "fps=25,scale=1440:1080:flags=lanczos:out_color_matrix=bt709,\
 noise=c0s=3:c1s=2:c2s=2:c0f=t+a+p:c1f=t+a:c2f=t+a,\
 gblur=sigma=0.65,\
 setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:chroma_location=topleft" \
@@ -60,7 +60,7 @@ echo "Step 2: Blending 45% DV texture over native 1920x1080 + Halation + Masteri
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
     [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[dv_up]; \
-    [1:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[orig_hd]; \
+    [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[orig_hd]; \
     [orig_hd][dv_up]blend=all_mode=normal:all_opacity=0.45,format=gbrp,split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
     [g1a]lutrgb=r='pow(max(0,val-179)/76,4.2)*255':g='pow(max(0,val-194)/61,4.8)*90':b=0,gblur=sigma=4.5:sigmaV=2.2[halo_core]; \
