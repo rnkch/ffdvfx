@@ -49,21 +49,26 @@ echo "----------------------------------------------------"
 
 echo "Step 1: Creating 16:9 anamorphic DV intermediate (1440x1080 @ 25 fps)..."
 ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
-  -vf "scale=1440:1080:flags=lanczos,noise=c0s=4:c1s=2:c2s=2:allf=t,gblur=sigma=0.65,setparams=chroma_location=topleft" \
+  -vf "scale=1440:1080:flags=lanczos:out_color_matrix=bt709,\
+noise=c0s=3:c1s=2:c2s=2:c0f=t+a+p:c1f=t+a:c2f=t+a,\
+gblur=sigma=0.65,\
+setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:chroma_location=topleft" \
   -c:v dvvideo -pix_fmt yuv422p -r 25 -an \
   "$TEMP_DV"
 
-echo "Step 2: Rendering YouTube 4K + UHD-BD + 1080p-BD + Mobile/Telegram..."
-ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -vn -i "$INPUT" \
+echo "Step 2: Blending 45% DV texture over native 1920x1080 + Halation + Mastering..."
+ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
-    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,format=gbrp,noise=c0s=4:c1s=1:c2s=1:allf=t,split=2[base][g1]; \
+    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[dv_up]; \
+    [1:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[orig_hd]; \
+    [orig_hd][dv_up]blend=all_mode=normal:all_opacity=0.45,format=gbrp,split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
-    [g1a]lutrgb=r='pow(max(0,val-179)/76,4.2)*255':g='pow(max(0,val-194)/61,4.8)*90':b=0,gblur=sigma=3.0[halo_core]; \
-    [g1b]lutrgb=r='pow(max(0,val-189)/66,4.8)*255':g='pow(max(0,val-204)/51,5.5)*40':b=0,gblur=sigma=16[halo_tail]; \
+    [g1a]lutrgb=r='pow(max(0,val-179)/76,4.2)*255':g='pow(max(0,val-194)/61,4.8)*90':b=0,gblur=sigma=4.5:sigmaV=2.2[halo_core]; \
+    [g1b]lutrgb=r='pow(max(0,val-189)/66,4.8)*255':g='pow(max(0,val-204)/51,5.5)*40':b=0,gblur=sigma=22:sigmaV=11[halo_tail]; \
     [base][halo_core]blend=all_mode=screen:all_opacity=1.0[step1]; \
     [step1][halo_tail]blend=all_mode=screen:all_opacity=0.38,setsar=1/1,split=2[hd_split][to_4k]; \
     [hd_split]split=2[v_1080p_bd][v_phone]; \
-    [to_4k]scale=3840:2160:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,unsharp=3:3:0.35,setsar=1/1,split=2[yt_raw][uhd_raw]; \
+    [to_4k]scale=3840:2160:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[yt_raw][uhd_raw]; \
     [yt_raw]${V_YT_FILTER}[v_yt]; \
     [uhd_raw]${V_UHD_FILTER}[v_uhd]" \
   \
