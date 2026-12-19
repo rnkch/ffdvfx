@@ -59,15 +59,15 @@ ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
   -c:v dvvideo -pix_fmt yuv420p -r 25 -an \
   "$TEMP_DV"
 
-echo "Step 2: Blending PAL DV Texture + Black Dog Curves + Cooke Halos + Mastering..."
+echo "Step 2: Blending PAL DV Texture + Balanced Black Dog Curves + Cooke Halos + Mastering..."
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
     [0:v]scale=1920:1080:flags=bicubic:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[dv_a][dv_b]; \
     [dv_b]gblur=sigma=2.2[dv_blur]; \
     [dv_a][dv_blur]blend=all_mode=grainextract[dv_tex]; \
-    [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,hue=s=0.72[orig_hd]; \
+    [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,hue=s=0.82[orig_hd]; \
     [orig_hd][dv_tex]blend=all_mode=grainmerge:all_opacity=0.80,format=gbrp,\
-    curves=all='0/0.04 0.25/0.22 0.50/0.50 0.75/0.77 1/0.94':r='0/0.03 0.20/0.185 0.60/0.625 1/0.95':g='0/0.04 0.50/0.505 1/0.94':b='0/0.05 0.20/0.225 0.75/0.71 1/0.90',\
+    curves=all='0/0.02 0.25/0.23 0.50/0.50 0.75/0.76 1/0.96':r='0/0.015 0.20/0.192 0.60/0.615 1/0.965':g='0/0.02 0.50/0.502 1/0.96':b='0/0.025 0.20/0.212 0.75/0.73 1/0.93',\
     split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
     [g1a]lutrgb=r='pow(max(0,val-185)/70,1.8)*210':g='pow(max(0,val-195)/60,2.2)*90':b=0,gblur=sigma=3.5:sigmaV=1.8,format=gbrp[halo_core]; \
