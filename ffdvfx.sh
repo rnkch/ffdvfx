@@ -53,20 +53,20 @@ echo "Platform:       $HW_MODE"
 echo "Input:          $INPUT"
 echo "----------------------------------------------------"
 
-echo "Step 1: Creating 25fps anamorphic DV intermediate (1440x1080)..."
+echo "Step 1: Creating 25fps PAL DV intermediate (720x576)..."
 ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
-  -vf "fps=25,scale=1440:1080:flags=lanczos:out_color_matrix=bt709,noise=c0s=3:c1s=1:c2s=1:allf=t,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:chroma_location=topleft" \
-  -c:v dvvideo -pix_fmt yuv422p -r 25 -an \
+  -vf "fps=25,scale=720:576:flags=lanczos:out_color_matrix=bt709,noise=c0s=5:c1s=2:c2s=2:allf=t,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:chroma_location=topleft" \
+  -c:v dvvideo -pix_fmt yuv420p -r 25 -an \
   "$TEMP_DV"
 
-echo "Step 2: Blending Clean DV Texture + Restrained Cooke Halos + Mastering..."
+echo "Step 2: Blending Grainier PAL DV Texture + Restrained Cooke Halos + Mastering..."
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
-    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[dv_a][dv_b]; \
-    [dv_b]gblur=sigma=1.5[dv_blur]; \
+    [0:v]scale=1920:1080:flags=bicubic:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[dv_a][dv_b]; \
+    [dv_b]gblur=sigma=2.2[dv_blur]; \
     [dv_a][dv_blur]blend=all_mode=grainextract[dv_tex]; \
     [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[orig_hd]; \
-    [orig_hd][dv_tex]blend=all_mode=grainmerge:all_opacity=0.65,format=gbrp,split=2[base][g1]; \
+    [orig_hd][dv_tex]blend=all_mode=grainmerge:all_opacity=0.80,format=gbrp,split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
     [g1a]lutrgb=r='pow(max(0,val-165)/90,1.8)*220':g='pow(max(0,val-180)/75,2.2)*95':b=0,gblur=sigma=3.5:sigmaV=1.8,format=gbrp[halo_core]; \
     [g1b]lutrgb=r='pow(max(0,val-175)/80,2.0)*200':g='pow(max(0,val-190)/65,2.5)*50':b=0,gblur=sigma=14:sigmaV=7,format=gbrp[halo_tail]; \
