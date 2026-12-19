@@ -70,10 +70,10 @@ ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
     curves=all='0/0.04 0.25/0.22 0.50/0.50 0.75/0.77 1/0.94':r='0/0.03 0.20/0.185 0.60/0.625 1/0.95':g='0/0.04 0.50/0.505 1/0.94':b='0/0.05 0.20/0.225 0.75/0.71 1/0.90',\
     split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
-    [g1a]lutrgb=r='pow(max(0,val-165)/90,1.8)*220':g='pow(max(0,val-180)/75,2.2)*95':b=0,gblur=sigma=3.5:sigmaV=1.8,format=gbrp[halo_core]; \
-    [g1b]lutrgb=r='pow(max(0,val-175)/80,2.0)*200':g='pow(max(0,val-190)/65,2.5)*50':b=0,gblur=sigma=14:sigmaV=7,format=gbrp[halo_tail]; \
-    [base][halo_core]blend=all_mode=screen:all_opacity=0.75,format=gbrp[step1]; \
-    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.35,setsar=1/1,split=2[hd_split][to_4k]; \
+    [g1a]lutrgb=r='pow(max(0,val-185)/70,1.8)*210':g='pow(max(0,val-195)/60,2.2)*90':b=0,gblur=sigma=3.5:sigmaV=1.8,format=gbrp[halo_core]; \
+    [g1b]lutrgb=r='pow(max(0,val-192)/63,2.0)*190':g='pow(max(0,val-202)/53,2.5)*45':b=0,gblur=sigma=14:sigmaV=7,format=gbrp[halo_tail]; \
+    [base][halo_core]blend=all_mode=screen:all_opacity=0.50,format=gbrp[step1]; \
+    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.20,setsar=1/1,split=2[hd_split][to_4k]; \
     [hd_split]split=2[v_1080p_bd][phone_raw]; \
     [phone_raw]${V_MOBILE_FILTER}[v_phone]; \
     [to_4k]scale=3840:2160:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[yt_raw][uhd_raw]; \
