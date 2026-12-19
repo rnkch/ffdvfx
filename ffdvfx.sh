@@ -59,23 +59,24 @@ ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
   -c:v dvvideo -pix_fmt yuv422p -r 25 -an \
   "$TEMP_DV"
 
-echo "Step 2: Blending 45% DV texture + Restrained Cooke Halos + Mastering..."
+echo "Step 2: Blending Clean DV Texture + Restrained Cooke Halos + Mastering..."
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
-    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[dv_up]; \
+    [0:v]scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[dv_a][dv_b]; \
+    [dv_b]gblur=sigma=1.5[dv_blur]; \
+    [dv_a][dv_blur]blend=all_mode=grainextract[dv_tex]; \
     [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1[orig_hd]; \
-    [orig_hd][dv_up]blend=all_mode=normal:all_opacity=0.45,format=gbrp,split=2[base][g1]; \
+    [orig_hd][dv_tex]blend=all_mode=grainmerge:all_opacity=0.65,format=gbrp,split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
-    [g1a]lutrgb=r='pow(max(0,val-198)/57,3.8)*165':g='pow(max(0,val-206)/49,4.2)*65':b=0,gblur=sigma=3.2:sigmaV=1.6[halo_core]; \
-    [g1b]lutrgb=r='pow(max(0,val-208)/47,4.2)*150':g='pow(max(0,val-216)/39,4.8)*35':b=0,gblur=sigma=14:sigmaV=7[halo_tail]; \
-    [base][halo_core]blend=all_mode=screen:all_opacity=0.65[step1]; \
-    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.22,setsar=1/1,split=2[hd_split][to_4k]; \
+    [g1a]lutrgb=r='pow(max(0,val-165)/90,1.8)*220':g='pow(max(0,val-180)/75,2.2)*95':b=0,gblur=sigma=3.5:sigmaV=1.8,format=gbrp[halo_core]; \
+    [g1b]lutrgb=r='pow(max(0,val-175)/80,2.0)*200':g='pow(max(0,val-190)/65,2.5)*50':b=0,gblur=sigma=14:sigmaV=7,format=gbrp[halo_tail]; \
+    [base][halo_core]blend=all_mode=screen:all_opacity=0.75,format=gbrp[step1]; \
+    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.35,setsar=1/1,split=2[hd_split][to_4k]; \
     [hd_split]split=2[v_1080p_bd][phone_raw]; \
     [phone_raw]${V_MOBILE_FILTER}[v_phone]; \
     [to_4k]scale=3840:2160:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[yt_raw][uhd_raw]; \
     [yt_raw]${V_YT_FILTER}[v_yt]; \
     [uhd_raw]${V_UHD_FILTER}[v_uhd]" \
-  \
   `# --- Output 1: YouTube 4K (.mp4, H.265) ---` \
   -map "[v_yt]" -map 1:a? \
   $HEVC_YT -color_primaries bt709 -color_trc bt709 -colorspace bt709 \
