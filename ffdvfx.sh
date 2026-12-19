@@ -59,21 +59,27 @@ ffmpeg -y -ignore_editlist 1 -i "$INPUT" \
   -c:v dvvideo -pix_fmt yuv420p -r 25 -an \
   "$TEMP_DV"
 
-echo "Step 2: Blending PAL DV Texture + Balanced Black Dog Curves + Cooke Halos + Mastering..."
+echo "Step 2: Blending PAL DV Texture + Bleak Grade + Optical Imperfections + Cooke Halos..."
 ffmpeg -y $VAAPI_INIT -i "$TEMP_DV" -ignore_editlist 1 -i "$INPUT" \
   -filter_complex "\
     [0:v]scale=1920:1080:flags=bicubic:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[dv_a][dv_b]; \
     [dv_b]gblur=sigma=2.2[dv_blur]; \
     [dv_a][dv_blur]blend=all_mode=grainextract[dv_tex]; \
-    [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,hue=s=0.82[orig_hd]; \
-    [orig_hd][dv_tex]blend=all_mode=grainmerge:all_opacity=0.80,format=gbrp,\
-    curves=all='0/0.02 0.25/0.23 0.50/0.50 0.75/0.76 1/0.96':r='0/0.015 0.20/0.192 0.60/0.615 1/0.965':g='0/0.02 0.50/0.502 1/0.96':b='0/0.025 0.20/0.212 0.75/0.73 1/0.93',\
+    [1:v]fps=25,scale=1920:1080:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,smartblur=lr=1.0:ls=-0.18,hue=s=0.72[orig_hd]; \
+    [orig_hd][dv_tex]blend=all_mode=grainmerge:all_opacity=0.80,\
+    scale=in_color_matrix=bt709:in_range=tv:out_range=pc,format=gbrp,extractplanes=r+g+b[r_ch][g_ch][b_ch]; \
+    [r_ch]scale=1924:1082:flags=lanczos,crop=1920:1080:2:1,setsar=1/1[r_ca]; \
+    [g_ch][b_ch][r_ca]mergeplanes=map0s=0:map0p=0:map1s=1:map1p=0:map2s=2:map2p=0:format=gbrp,\
+    curves=all='0/0.04 0.25/0.24 0.50/0.50 0.75/0.77 1/0.94':r='0/0.03 0.20/0.195 0.60/0.625 1/0.95':g='0/0.04 0.50/0.505 1/0.94':b='0/0.05 0.20/0.22 0.75/0.71 1/0.90',\
+    vignette=angle=PI/12,\
     split=2[base][g1]; \
     [g1]split=2[g1a][g1b]; \
     [g1a]lutrgb=r='pow(max(0,val-185)/70,1.8)*210':g='pow(max(0,val-195)/60,2.2)*90':b=0,gblur=sigma=3.5:sigmaV=1.8,format=gbrp[halo_core]; \
     [g1b]lutrgb=r='pow(max(0,val-192)/63,2.0)*190':g='pow(max(0,val-202)/53,2.5)*45':b=0,gblur=sigma=14:sigmaV=7,format=gbrp[halo_tail]; \
     [base][halo_core]blend=all_mode=screen:all_opacity=0.50,format=gbrp[step1]; \
-    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.20,setsar=1/1,split=2[hd_split][to_4k]; \
+    [step1][halo_tail]blend=all_mode=screen:all_opacity=0.20,\
+    scale=out_color_matrix=bt709:in_range=pc:out_range=tv,format=yuv420p,\
+    setsar=1/1,split=2[hd_split][to_4k]; \
     [hd_split]split=2[v_1080p_bd][phone_raw]; \
     [phone_raw]${V_MOBILE_FILTER}[v_phone]; \
     [to_4k]scale=3840:2160:flags=lanczos:in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=tv,setsar=1/1,split=2[yt_raw][uhd_raw]; \
